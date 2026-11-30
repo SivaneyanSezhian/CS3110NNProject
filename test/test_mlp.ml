@@ -82,6 +82,19 @@ let test_invalid_forward () =
   assert_invalid (fun () -> M.forward net (List.tl params) inputs);
   assert_invalid (fun () -> M.forward net (List.rev params) inputs)
 
+let test_bce_gradients () =
+  let classifier =
+    M.create ~input_dim:1 [ { M.units = 1; activation = M.Sigmoid } ]
+  in
+  let params = [ A.make (matrix [ [ 0. ] ]); A.make (matrix [ [ 0. ] ]) ] in
+  let inputs = matrix [ [ -2. ]; [ -1. ]; [ 1. ]; [ 2. ] ] in
+  let targets = matrix [ [ 0. ]; [ 0. ]; [ 1. ]; [ 1. ] ] in
+  let loss = A.bce_loss (M.forward classifier params inputs) targets in
+  A.backward loss;
+  assert (T.lookup (A.value loss) [] = -.log 0.5);
+  assert (A.grad (List.nth params 0) = matrix [ [ -0.75 ] ]);
+  assert (A.grad (List.nth params 1) = matrix [ [ 0. ] ])
+
 let test_strings () =
   assert (M.activation_of_string " ReLU " = Some M.Relu);
   assert (M.activation_of_string "linear" = Some M.Identity);
@@ -107,6 +120,7 @@ let () =
       ("forward", test_forward);
       ("activations", test_activations);
       ("invalid forward", test_invalid_forward);
+      ("bce gradients", test_bce_gradients);
       ("strings", test_strings);
     ];
   print_endline "Mlp module tests passed"
