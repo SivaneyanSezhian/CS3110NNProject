@@ -88,12 +88,75 @@ let test_bce_gradients () =
   in
   let params = [ A.make (matrix [ [ 0. ] ]); A.make (matrix [ [ 0. ] ]) ] in
   let inputs = matrix [ [ -2. ]; [ -1. ]; [ 1. ]; [ 2. ] ] in
-  let targets = matrix [ [ 0. ]; [ 0. ]; [ 1. ]; [ 1. ] ] in
+  let targets = matrix [ [ 0. ]; [ 0. ]; [ 0. ]; [ 1. ] ] in
   let loss = A.bce_loss (M.forward classifier params inputs) targets in
   A.backward loss;
+  (* Every prediction is 0.5, so row i contributes (0.5 - target_i) / 4.
+     Unbalanced targets keep the bias gradient nonzero. *)
   assert (T.lookup (A.value loss) [] = -.log 0.5);
-  assert (A.grad (List.nth params 0) = matrix [ [ -0.75 ] ]);
-  assert (A.grad (List.nth params 1) = matrix [ [ 0. ] ])
+  assert (A.grad (List.nth params 0) = matrix [ [ -0.5 ] ]);
+  assert (A.grad (List.nth params 1) = matrix [ [ 0.25 ] ])
+
+(** [loss_of net inputs targets params] is the MSE of [net] with [params]. *)
+let loss_of net inputs targets params =
+  T.lookup
+    (A.value
+       (A.mse_loss (M.forward net (List.map A.make params) inputs) targets))
+    []
+
+(** [nudge params k index delta] adds [delta] to one entry of parameter [k]. *)
+let nudge params k index delta =
+  List.mapi
+    (fun i p ->
+      if i <> k then p
+      else
+        T.make_tensor (T.get_dims p) (fun ix ->
+            T.lookup p ix +. if ix = index then delta else 0.))
+    params
+
+let test_multilayer_gradients () =
+  let deep =
+    M.create ~input_dim:3
+      [
+        { M.units = 4; activation = M.Tanh };
+        { M.units = 3; activation = M.Sigmoid };
+        { M.units = 2; activation = M.Identity };
+      ]
+  in
+  let params = M.init_parameters ~seed:7 deep in
+  let inputs =
+    T.make_tensor [ 5; 3 ] (function
+      | [ i; j ] -> sin (float_of_int ((3 * i) + j))
+      | _ -> assert false)
+  in
+  let targets =
+    T.make_tensor [ 5; 2 ] (function
+      | [ i; j ] -> cos (float_of_int (i + j))
+      | _ -> assert false)
+  in
+  let nodes = List.map A.make params in
+  A.backward (A.mse_loss (M.forward deep nodes inputs) targets);
+  (* Compare each gradient with the change in loss when that one entry is nudged
+     up and down by [eps]. *)
+  let eps = 1e-6 in
+  List.iteri
+    (fun k p ->
+      let rows, cols =
+        match T.get_dims p with
+        | [ r; c ] -> (r, c)
+        | _ -> assert false
+      in
+      let analytic = A.grad (List.nth nodes k) in
+      for i = 0 to rows - 1 do
+        for j = 0 to cols - 1 do
+          let loss delta =
+            loss_of deep inputs targets (nudge params k [ i; j ] delta)
+          in
+          let numeric = (loss eps -. loss (-.eps)) /. (2. *. eps) in
+          assert (Float.abs (numeric -. T.lookup analytic [ i; j ]) < 1e-6)
+        done
+      done)
+    params
 
 let test_strings () =
   assert (M.activation_of_string " ReLU " = Some M.Relu);
@@ -121,6 +184,7 @@ let () =
       ("activations", test_activations);
       ("invalid forward", test_invalid_forward);
       ("bce gradients", test_bce_gradients);
+      ("multilayer gradients", test_multilayer_gradients);
       ("strings", test_strings);
     ];
   print_endline "Mlp module tests passed"
