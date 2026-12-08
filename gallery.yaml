@@ -1,0 +1,23 @@
+# Run the course-supplied validator after your final edit.
+group:
+  - name: "Neyan Sezhian"
+    netid: "ss4458"
+  - name: "Xinwei Huang"
+    netid: "xh423"
+  - name: "Jefferson Ji"
+    netid: "jj824"
+  - name: "Theo Oltean"
+    netid: "tio3"
+
+# Provisional staff-only setting; change to true for a public gallery entry.
+publish: false
+title: "Neural Networks with OCaml"
+git-repo: "https://github.com/SivaneyanSezhian/CS3110NNProject"
+demo-video-url: "https://youtu.be/eM5e4tFN98g"
+desc: >
+  Train a neural network directly from your terminal with our OCaml regression
+  toolkit. Load CSV data, choose training, validation, and test splits, adjust
+  learning rate and epochs, and inspect the model's final errors. Then use the
+  trained model to predict on new CSV files, with error metrics when labels are
+  available. The project combines tensor operations, automatic differentiation,
+  and a multilayer perceptron behind a simple command-line workflow.
